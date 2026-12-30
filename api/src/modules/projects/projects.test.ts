@@ -1,0 +1,246 @@
+import type { Express } from 'express';
+import request from 'supertest';
+import { expectError } from '../../../test/expect-error.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createOutsider, createProject, createWorkspaceWith, resetDb } from '../../../test/helpers.js';
+import { createApp } from '../../app.js';
+import { prisma } from '../../shared/db.js';
+
+let app: Express;
+
+beforeEach(async () => {
+  await resetDb();
+  app = createApp();
+});
+
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+type Ws = Awaited<ReturnType<typeof createWorkspaceWith>>;
+type ProjectBody = { data: { id: string; name: string; archivedAt: string | null; taskCount: number } };
+type ListBody = { data: { id: string; name: string }[] };
+
+const projectsUrl = (ws: Ws) => `/api/workspaces/${ws.workspace.id}/projects`;
+
+describe('POST /projects', () => {
+  it('lets an admin create a project with a trimmed name', async () => {
+    const ws = await createWorkspaceWith();
+
+    const res = await request(app)
+      .post(projectsUrl(ws))
+      .set(auth(ws.admin.accessToken))
+      .send({ name: '  Web  ' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ data: { name: 'Web', taskCount: 0, archivedAt: null } });
+  });
+
+  it('returns 403 for a member', async () => {
+    const ws = await createWorkspaceWith();
+
+    const res = await request(app)
+      .post(projectsUrl(ws))
+      .set(auth(ws.member.accessToken))
+      .send({ name: 'Web' });
+
+    expect(res.status).toBe(403);
+    expect(await prisma.project.count()).toBe(0);
+  });
+
+  it('returns 400 for an unknown field', async () => {
+    const ws = await createWorkspaceWith();
+
+    const res = await request(app)
+      .post(projectsUrl(ws))
+      .set(auth(ws.owner.accessToken))
+      .send({ name: 'X', workspaceId: ws.workspace.id });
+
+    expectError(res, 400, 'VALIDATION_ERROR');
+  });
+});
+
+describe('GET /projects', () => {
+  it('filters by status: active by default, archived, all', async () => {
+    const ws = await createWorkspaceWith();
+    await createProject(ws.workspace.id, { name: 'A1' });
+    await createProject(ws.workspace.id, { name: 'A2' });
+    await createProject(ws.workspace.id, { name: 'Old', archivedAt: new Date() });
+    const get = (query: string) =>
+      request(app).get(`${projectsUrl(ws)}${query}`).set(auth(ws.member.accessToken));
+
+    const byDefault = await get('');
+    const archived = await get('?status=archived');
+    const all = await get('?status=all');
+
+    expect(byDefault.status).toBe(200);
+    expect((byDefault.body as ListBody).data).toHaveLength(2);
+    expect((archived.body as ListBody).data.map((p) => p.name)).toEqual(['Old']);
+    expect((all.body as ListBody).data).toHaveLength(3);
+  });
+
+  it('searches by name case-insensitively', async () => {
+    const ws = await createWorkspaceWith();
+    await createProject(ws.workspace.id, { name: 'Web App' });
+    await createProject(ws.workspace.id, { name: 'Mobile' });
+
+    const res = await request(app).get(`${projectsUrl(ws)}?q=web`).set(auth(ws.member.accessToken));
+
+    expect(res.status).toBe(200);
+    expect((res.body as ListBody).data.map((p) => p.name)).toEqual(['Web App']);
+  });
+
+  it('returns 400 for an unknown status', async () => {
+    const ws = await createWorkspaceWith();
+
+    const res = await request(app).get(`${projectsUrl(ws)}?status=wrong`).set(auth(ws.member.accessToken));
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /projects/:projectId', () => {
+  it('returns 400 for a projectId that is not a uuid', async () => {
+    const ws = await createWorkspaceWith();
+
+    const res = await request(app).get(`${projectsUrl(ws)}/not-a-uuid`).set(auth(ws.member.accessToken));
+
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 404 for a project of workspace B requested through workspace A', async () => {
+    const a = await createWorkspaceWith();
+    const b = await createWorkspaceWith();
+    await prisma.membership.create({
+      data: { userId: a.owner.id, workspaceId: b.workspace.id, role: 'OWNER' },
+    });
+    const projectB = await createProject(b.workspace.id, { name: 'Secret' });
+
+    const res = await request(app)
+      .get(`${projectsUrl(a)}/${projectB.id}`)
+      .set(auth(a.owner.accessToken));
+
+    expectError(res, 404, 'PROJECT_NOT_FOUND');
+  });
+});
+
+describe('PATCH /projects/:projectId', () => {
+  it('lets the owner rename a project', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'Old name' });
+
+    const res = await request(app)
+      .patch(`${projectsUrl(ws)}/${project.id}`)
+      .set(auth(ws.owner.accessToken))
+      .send({ name: 'New name' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { id: project.id, name: 'New name' } });
+  });
+
+  it('returns 409 PROJECT_ARCHIVED for an archived project', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'Old', archivedAt: new Date() });
+
+    const res = await request(app)
+      .patch(`${projectsUrl(ws)}/${project.id}`)
+      .set(auth(ws.owner.accessToken))
+      .send({ name: 'New' });
+
+    expectError(res, 409, 'PROJECT_ARCHIVED');
+    const after = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
+    expect(after.name).toBe('Old');
+  });
+});
+
+describe('archive / unarchive', () => {
+  it('archives twice with 200 and keeps the first archive date', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+    const archive = () =>
+      request(app).post(`${projectsUrl(ws)}/${project.id}/archive`).set(auth(ws.admin.accessToken));
+
+    const first = await archive();
+    const second = await archive();
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const firstDate = (first.body as ProjectBody).data.archivedAt;
+    expect(firstDate).not.toBeNull();
+    expect((second.body as ProjectBody).data.archivedAt).toBe(firstDate);
+  });
+
+  it('allows PATCH again after archive → unarchive', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+    const url = `${projectsUrl(ws)}/${project.id}`;
+    const token = ws.admin.accessToken;
+
+    await request(app).post(`${url}/archive`).set(auth(token)).expect(200);
+    const unarchived = await request(app).post(`${url}/unarchive`).set(auth(token));
+    const res = await request(app).patch(url).set(auth(token)).send({ name: 'Renamed' });
+
+    expect(unarchived.status).toBe(200);
+    expect((unarchived.body as ProjectBody).data.archivedAt).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { name: 'Renamed' } });
+  });
+});
+
+describe('DELETE /projects/:projectId', () => {
+  it('returns 403 for an admin', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+
+    const res = await request(app).delete(`${projectsUrl(ws)}/${project.id}`).set(auth(ws.admin.accessToken));
+
+    expect(res.status).toBe(403);
+    expect(await prisma.project.count()).toBe(1);
+  });
+
+  it('lets the owner delete an empty project, after which GET returns 404', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+    const url = `${projectsUrl(ws)}/${project.id}`;
+
+    const res = await request(app).delete(url).set(auth(ws.owner.accessToken));
+    const after = await request(app).get(url).set(auth(ws.owner.accessToken));
+
+    expect(res.status).toBe(204);
+    expect(after.status).toBe(404);
+  });
+
+  it('returns 409 PROJECT_HAS_TASKS for a project with a task', async () => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+    await prisma.task.create({
+      data: { workspaceId: ws.workspace.id, projectId: project.id, title: 'T', createdById: ws.owner.id },
+    });
+
+    const res = await request(app).delete(`${projectsUrl(ws)}/${project.id}`).set(auth(ws.owner.accessToken));
+
+    expectError(res, 409, 'PROJECT_HAS_TASKS');
+    expect(await prisma.project.count()).toBe(1);
+  });
+});
+
+describe('outsider', () => {
+  it.each([
+    ['GET list', 'get', ''],
+    ['GET one', 'get', '/:id'],
+    ['POST', 'post', ''],
+    ['PATCH', 'patch', '/:id'],
+    ['POST archive', 'post', '/:id/archive'],
+    ['DELETE', 'delete', '/:id'],
+  ] as const)('gets 404 WORKSPACE_NOT_FOUND for %s', async (_label, method, path) => {
+    const ws = await createWorkspaceWith();
+    const project = await createProject(ws.workspace.id, { name: 'P' });
+    const outsider = await createOutsider();
+
+    const url = `${projectsUrl(ws)}${path.replace(':id', project.id)}`;
+
+    const res = await request(app)[method](url)
+      .set(auth(outsider.accessToken))
+      .send({ name: 'X' });
+
+    expectError(res, 404, 'WORKSPACE_NOT_FOUND');
+  });
+});

@@ -1,0 +1,7 @@
+node_modules
+dist/
+src/generated/
+.env
+/src/generated/prisma
+coverage/
+.env.docker

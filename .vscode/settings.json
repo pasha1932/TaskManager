@@ -1,0 +1,6 @@
+{
+  // "auto" lets TypeScript pick per tsconfig: api (nodenext) gets ".js", web (bundler) gets no extension.
+  // Overrides the user-level "js", which broke `next build` in web.
+  "js/ts.preferences.importModuleSpecifierEnding": "auto",
+  "typescript.preferences.importModuleSpecifierEnding": "auto"
+}
