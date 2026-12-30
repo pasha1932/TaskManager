@@ -1,7 +1,5 @@
 # TaskFlow
 
-[![CI](https://github.com/pasha1932/TaskManager/actions/workflows/ci.yml/badge.svg)](https://github.com/pasha1932/TaskManager/actions/workflows/ci.yml)
-
 A multi-tenant task manager for small teams. It has workspaces, roles, invitations, deadline reminders and a full change history for every task.
 
 **Live demo:** coming soon (deployment plan in [docs/deployment.md](docs/deployment.md)).
