@@ -45,12 +45,8 @@ export function createApp() {
   apiRouter.use('/workspaces/:workspaceId', requireAuth, requireMembership, createWorkspaceRouter())
   apiRouter.use('/invitations', requireAuth, createAcceptRouter())
 
-  apiRouter.get('/debug/ip', (req, res) => {
-    res.json({ ip: req.ip, xff: req.headers['x-forwarded-for'] ?? null });
-  })
   app.use(notFoundHandler);
   app.use(errorHandler);
-
 
   return app;
 }

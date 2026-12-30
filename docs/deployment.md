@@ -79,7 +79,7 @@ Both already contain `sslmode=require`.
 | `MAIL_FROM` | `TaskFlow <onboarding@resend.dev>` |
 | `RUN_WORKER_IN_API` | `true` |
 | `RATE_LIMIT_ENABLED` | `true` |
-| `TRUST_PROXY` | `0` until it is measured with `GET /api/debug/ip` behind Vercel + Render |
+| `TRUST_PROXY` | `0`. Change it only after checking which proxies add `X-Forwarded-For` in front of the API |
 | `LOG_LEVEL` | `info` |
 
 Enter values **without quotes**. Render stores them literally, so `"TaskFlow <…>"` would reach the mail provider with the quotes and be rejected as an invalid sender.

@@ -95,7 +95,6 @@ export function TaskList({ projectId }: { projectId?: string }) {
           ))}
         </div>
 
-        {/* Priority — так само, з PRIORITIES і filters.priority */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">Priority:</span>
           {PRIORITIES.map((p) => (

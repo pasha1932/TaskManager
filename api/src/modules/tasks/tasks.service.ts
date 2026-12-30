@@ -16,12 +16,12 @@ import {
   type TaskSort,
 } from "./tasks.schemas.js";
 
-const taskInclude = {                                   // було withAssignee
+const taskInclude = {
   assignee: { select: { id: true, name: true } },
   project: { select: { id: true, name: true, archivedAt: true } },
 } as const;
 
-type TaskWithRelations = Task & {                       // було TaskWithAssignee
+type TaskWithRelations = Task & {
   assignee: { id: string; name: string } | null;
   project: { id: string; name: string, archivedAt: Date | null };
 };

@@ -92,7 +92,6 @@ export function createTasksRouter() {
     "/:taskId",
     validate({ params: taskParamsSchema }),
     async (_req, res) => {
-      // без authorize
       const { taskId } = res.locals.params as TaskParams;
       await deleteTask(
         res.locals.membership.workspaceId,

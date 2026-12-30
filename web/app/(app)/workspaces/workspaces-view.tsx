@@ -35,7 +35,7 @@ export function WorkspacesView() {
           </Link>
         ))}
       </div>
-      <div className="mt-8 max-w-sm"><CreateWorkspaceForm /></div>   {/* щоб можна було створити ще один */}
+      <div className="mt-8 max-w-sm"><CreateWorkspaceForm /></div>
     </div>
   );
 }

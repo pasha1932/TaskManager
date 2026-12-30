@@ -40,7 +40,7 @@ export function InlineEdit({ value, onSave, multiline, required, disabled, place
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') cancel();
-    if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) {   // назва — Enter; опис — ⌘/Ctrl+Enter
+    if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       commit();
     }

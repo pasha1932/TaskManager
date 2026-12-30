@@ -1,5 +1,4 @@
-// один екземпляр на модуль: створювати Intl.DateTimeFormat на кожен рядок дорого
-const dueFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });   // undefined = мова браузера
+const dueFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatDue(iso: string) {
   return dueFormat.format(new Date(iso));
@@ -20,10 +19,10 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 export function timeAgo(iso: string, now = Date.now(), locale?: string) {
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });   // 'auto': «yesterday», а не «1 day ago»
-  const diff = (new Date(iso).getTime() - now) / 1000;                 // у минулому — від'ємне
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const diff = (new Date(iso).getTime() - now) / 1000;
   for (const [unit, seconds] of UNITS) {
-    if (Math.abs(diff) >= seconds) return rtf.format(Math.trunc(diff / seconds), unit);   // 90 хв → «1 hour ago», не «2»
+    if (Math.abs(diff) >= seconds) return rtf.format(Math.trunc(diff / seconds), unit);
   }
   return rtf.format(0, 'second');
 }

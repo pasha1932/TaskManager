@@ -56,7 +56,6 @@ export function TaskFormDialog({ wsId, task, fixedProjectId, onClose }: Props) {
         await update.mutateAsync({ id: task.id, body });
         toast.success('Task updated');
       } else {
-        // create не приймає null → порожні поля просто не надсилаємо
         await create.mutateAsync({
           projectId: v.projectId,
           title: v.title,
@@ -116,7 +115,6 @@ export function TaskFormDialog({ wsId, task, fixedProjectId, onClose }: Props) {
         <label htmlFor="task-due" className="mb-1 block text-sm font-medium">Due date</label>
         <div className="mb-3 flex gap-2">
           <input id="task-due" type="datetime-local" {...register('dueDate')} className="flex-1 rounded-md border px-3 py-2" />
-          {/* shouldDirty: інакше dirtyFields.dueDate не з'явиться і PATCH не прибере дедлайн */}
           <button type="button" onClick={() => setValue('dueDate', '', { shouldDirty: true })} className="px-2 text-sm">
             Clear
           </button>

@@ -4,7 +4,7 @@ import { acceptInvitation, createInvitation, listInvitations, revokeInvitation }
 import { validate } from "../../middlewares/validate.js";
 import { type CreateInvitationInput, createInvitationSchema, type InvitationParams, invitationParamsSchema } from "./invitations.schemas.js";
 
-export function createInvitationsRouter() {           // для scopedRouter
+export function createInvitationsRouter() {
   const router = Router({ mergeParams: true });
 
   router.get('/', authorize('invitation:read'), async (_req, res) => {

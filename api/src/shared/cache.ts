@@ -1,7 +1,6 @@
 import { isRedisReady, redis } from "./redis.js";
 import { logger } from "./logger.js";
 
-// усі ключі — тут; префікс tf: відділяє TaskFlow від інших застосунків у тому ж Redis
 export const cacheKeys = {
   membership: (wsId: string, userId: string) =>
     `tf:membership:${wsId}:${userId}`,
